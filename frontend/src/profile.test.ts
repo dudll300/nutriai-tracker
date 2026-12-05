@@ -39,11 +39,17 @@ test('границы согласованных диапазонов включ�
   assert(validateProfile({ ...valid, age: '120', height_cm: '250', weight_kg: '300' }).value);
 });
 
-test('неположительные значения, превышения и дробный возраст не принимаются', () => {
+test('UT-06: дробный возраст отклоняется без округления', () => {
+  const result = validateProfile({ ...valid, age: '21.5' });
+
+  assert.equal(result.value, null);
+  assert.equal(result.errors.age, 'Возраст должен быть целым числом.');
+});
+
+test('неположительные и выходящие за диапазон значения не принимаются', () => {
   for (const [field, value] of [
     ['age', '0'],
     ['age', '121'],
-    ['age', '21.5'],
     ['height_cm', '49.9'],
     ['height_cm', '250.1'],
     ['weight_kg', '-1'],

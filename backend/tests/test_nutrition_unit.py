@@ -2,6 +2,7 @@
 
 import json
 from types import SimpleNamespace
+import httpx
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -95,3 +96,27 @@ def test_bad_ai_values_do_not_become_zero_calorie_meals(monkeypatch, bad):
     monkeypatch.setattr(ai, "complete", lambda *args: (bad, json.dumps(bad)))
     with pytest.raises(ai.AIServiceError):
         ai.analyze_photos([], {}, Settings(_env_file=None))
+
+
+@pytest.mark.parametrize("base_url", ["https://api.deepseek.com", "https://example.com/v1"])
+def test_direct_deepseek_uses_structured_responses_without_thinking(monkeypatch, base_url):
+    settings = Settings(_env_file=None, ai_api_key="test-key", ai_base_url=base_url,
+                        ai_model="deepseek-flash")
+    original_client = ai.OpenAI
+
+    def handle(request):
+        sent = json.loads(request.content)
+        if request.url.host == "api.deepseek.com":
+            assert sent["response_format"] == {"type": "json_object"}
+            assert sent["thinking"] == {"type": "disabled"}
+        else:
+            assert "response_format" not in sent
+            assert "thinking" not in sent
+        return httpx.Response(200, json={"choices": [{
+            "finish_reason": "stop", "message": {"role": "assistant", "content": "{}"}
+        }]})
+
+    monkeypatch.setattr(ai, "OpenAI", lambda **kwargs: original_client(
+        http_client=httpx.Client(transport=httpx.MockTransport(handle)), **kwargs
+    ))
+    assert ai.complete([{"role": "user", "content": "Return a JSON object"}], settings)[0] == {}

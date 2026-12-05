@@ -7,7 +7,8 @@ Raspberry Pi и автомат выдачи исключены. Веб-клие�
 вход, выход, профиль, выбор цели и календарь с просмотром существующих записей.
 Новый пользователь сначала заполняет профиль и выбирает цель. Для выбранной
 даты доступны ввод и редактирование дневных показателей, самочувствие и баланс КБЖУ.
-Можно загрузить фото приёма пищи, следить за анализом и увидеть блюда и КБЖУ.
+Можно загрузить фото приёма пищи, следить за анализом, отменить незавершённое
+задание или увидеть готовый результат с блюдами и КБЖУ.
 
 [Перенос: API, настройки, ограничения и проверки](docs/backend-import.md).
 [Веб-вход, сессия и проверки интерфейса](docs/web-auth.md).
@@ -45,8 +46,8 @@ docker compose version
 Для новой копии:
 
 ```powershell
-git clone https://gitlab.com/pnipu4/kbju-ai-agent.git
-Set-Location kbju-ai-agent
+git clone https://github.com/dudll300/nutriai-tracker.git
+Set-Location nutriai-tracker
 ```
 
 Если репозиторий уже есть, перейдите в его корень и сохраните свои изменения.
@@ -183,7 +184,11 @@ docker compose down
   записи после остановки и запуска.
 - [Контекст проекта](docs/project-context.md), [решения](docs/decisions.md),
   [план S01–S10](docs/sprint-1.md), [правила разработки](AGENTS.md),
-  [канбан GitLab](https://gitlab.com/pnipu4/kbju-ai-agent/-/boards).
+  [задачи GitHub](https://github.com/dudll300/nutriai-tracker/issues),
+  [историческая доска GitLab](https://gitlab.com/pnipu4/kbju-ai-agent/-/boards).
+- [GitHub Actions](https://github.com/dudll300/nutriai-tracker/actions) собирает
+  клиент и запускает клиентские и серверные тесты на pull request и push в `main`.
+  Сборка клиента и отчёт pytest доступны в артефактах прогона.
 
 15.10.2026 выполнен реальный Docker-прогон из свежего клона: пять healthy-сервисов,
 браузерная связь frontend–API, PostgreSQL/Redis/Celery и сохранение контрольной

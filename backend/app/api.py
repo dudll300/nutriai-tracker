@@ -353,6 +353,11 @@ def enqueue_job(db, job, settings):
         with create_celery(settings) as producer:
             producer.send_task("nutriai.analyze", args=[job.id], task_id=job.id)
     except Exception:
+        job = db.get(AnalysisJob, job.id, populate_existing=True, with_for_update=True)
+        if job is None:
+            raise HTTPException(503, "Очередь недоступна, повторите отправку") from None
+        if job.status != "pending":
+            return job_response(job)
         job.status = "failed"
         job.error = "Очередь недоступна, повторите отправку"
         job.finished_at = now_utc()
@@ -512,6 +517,29 @@ def get_job(job_id: str, user: CurrentUser, db: DB):
         raise HTTPException(404, "Задание не найдено")
     record = db.get(DailyRecord, job.daily_record_id)
     return {**job_response(job), "day": record_response(db, user, record)}
+
+
+@router.post("/analysis-jobs/{job_id}/cancel", tags=["AI Analysis"])
+def cancel_photo_job(job_id: str, user: CurrentUser, db: DB):
+    job = (
+        db.query(AnalysisJob)
+        .filter(
+            AnalysisJob.id == job_id,
+            AnalysisJob.user_id == user.id,
+            AnalysisJob.kind == "photos",
+        )
+        .with_for_update()
+        .first()
+    )
+    if job is None:
+        raise HTTPException(404, "Задание не найдено")
+    if job.status in ("pending", "running"):
+        job.status = "cancelled"
+        job.error = None
+        job.finished_at = now_utc()
+    result = job_response(job)
+    db.commit()
+    return result
 
 
 @router.get("/photos/{photo_id}", tags=["Meals"])

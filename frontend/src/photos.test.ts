@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, mock, test } from 'node:test';
 import {
+  cancelPhotoJob,
   getJob,
   getPhotoConfig,
   listJobs,
@@ -106,6 +107,22 @@ test('история и детальный результат привязаны
 test('плохой формат статуса не считается завершённым анализом', () => {
   assert.throws(() => parseJob({ ...job, status: 'unknown' }));
   assert.throws(() => parseJob({ ...job, kind: 'recommendations' }));
+});
+test('отмена принимает подтверждённый или уже конечный статус той же фотозадачи', async () => {
+  let result = { ...job, status: 'cancelled' };
+  mock.method(globalThis, 'fetch', async (url: unknown, init?: RequestInit) => {
+    assert.equal(url, `https://api.example/analysis-jobs/${id}/cancel`);
+    assert.equal(init?.method, 'POST');
+    assert.equal((init?.headers as Record<string, string>).Authorization, 'Bearer token');
+    return Response.json(result);
+  });
+  assert.equal((await cancelPhotoJob('https://api.example', 'token', id)).status, 'cancelled');
+  result = { ...job, status: 'succeeded' };
+  assert.equal((await cancelPhotoJob('https://api.example', 'token', id)).status, 'succeeded');
+  result = job;
+  await assert.rejects(cancelPhotoJob('https://api.example', 'token', id), /подтвердить отмену/);
+  result = { ...job, id: photo, status: 'cancelled' };
+  await assert.rejects(cancelPhotoJob('https://api.example', 'token', id), /подтвердить отмену/);
 });
 test('конфигурация не требует раскрывать ключ или модель', async () => {
   mock.method(globalThis, 'fetch', async () => Response.json(config));

@@ -300,6 +300,9 @@ def test_multi_photo_analysis_is_private_and_idempotent(domain, monkeypatch):
     assert result["status"] == "succeeded"
     assert result["day"]["statistics"]["consumed"]["calories"] == 250
     assert len(result["day"]["meals"]) == 1
+    completed = client.post("/analysis-jobs/" + job["id"] + "/cancel", headers=headers)
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "succeeded"
     client.put(
         "/meals/" + str(result["day"]["meals"][0]["id"]),
         headers=headers,
@@ -319,15 +322,87 @@ def test_ai_failure_preserves_upload_for_manual_entry(domain, monkeypatch):
     job = upload(client, headers, day).json()
 
     def fail(*args):
-        raise ai.AIServiceError("provider failure")
+        raise ai.AIServiceError("private provider details", 504, reason="timeout")
 
     monkeypatch.setattr(ai, "analyze_photos", fail)
     process_job(job["id"], settings)
     result = client.get("/analysis-jobs/" + job["id"], headers=headers).json()
     assert result["status"] == "failed"
+    assert "не ответил вовремя" in result["error"]
+    assert "private provider details" not in result["error"]
     assert not result["day"]["meals"]
     assert client.get(job["photos"][0]["url"], headers=headers).status_code == 200
     add_meal(client, headers, day)
+
+
+def test_cancel_pending_photo_job_is_private_idempotent_and_skips_provider(domain, monkeypatch):
+    client, headers, day, settings = domain
+    job = upload(client, headers, day).json()
+    cancel_url = f"/analysis-jobs/{job['id']}/cancel"
+    assert client.post(cancel_url).status_code == 401
+    email = uuid.uuid4().hex + "@example.com"
+    client.post("/auth/register", json={"email": email, "password": "Password123!"})
+    token = client.post("/auth/login", data={"username": email, "password": "Password123!"}).json()[
+        "access_token"
+    ]
+    assert client.post(cancel_url, headers={"Authorization": "Bearer " + token}).status_code == 404
+
+    response = client.post(cancel_url, headers=headers)
+    assert response.status_code == 200
+    cancelled = response.json()
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["finished_at"] is not None
+    assert cancelled["photos"] == job["photos"]
+    assert client.post(cancel_url, headers=headers).json() == cancelled
+
+    from unittest.mock import Mock
+
+    provider = Mock(side_effect=fake_analysis)
+    monkeypatch.setattr(ai, "analyze_photos", provider)
+    process_job(job["id"], settings)
+    provider.assert_not_called()
+    history = client.get(f"/daily-records/{day}/analysis-jobs", headers=headers).json()
+    assert history["jobs"] == [cancelled]
+    assert client.get(job["photos"][0]["url"], headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize("provider_fails", [False, True])
+def test_cancel_running_photo_job_discards_late_provider_result(domain, monkeypatch, provider_fails):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    client, headers, day, settings = domain
+    job = upload(client, headers, day).json()
+    job_url = f"/analysis-jobs/{job['id']}"
+    provider_entered = Event()
+    release_provider = Event()
+
+    def blocked_provider(*args):
+        provider_entered.set()
+        if not release_provider.wait(timeout=10):
+            raise RuntimeError("Test did not release the provider")
+        if provider_fails:
+            raise ai.AIServiceError("test provider error")
+        return fake_analysis(*args)
+
+    monkeypatch.setattr(ai, "analyze_photos", blocked_provider)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = pool.submit(process_job, job["id"], settings)
+        try:
+            assert provider_entered.wait(timeout=5)
+            assert client.get(job_url, headers=headers).json()["status"] == "running"
+            result = client.post(job_url + "/cancel", headers=headers)
+            assert result.status_code == 200
+            assert result.json()["status"] == "cancelled"
+            assert not worker.done()
+        finally:
+            release_provider.set()
+        worker.result(timeout=5)
+
+    current = client.get(job_url, headers=headers).json()
+    assert current["status"] == "cancelled"
+    assert current["error"] is None
+    assert current["day"]["meals"] == []
 
 
 def test_recommendations_are_invalidated_by_profile_and_meal_changes(

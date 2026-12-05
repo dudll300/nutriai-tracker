@@ -10,8 +10,9 @@ NutriAI Tracker — учебное веб-приложение персонал�
 
 ПНИПУ, РИС-23-1б; дисциплина «Технология командной разработки программ».
 Команда: Краснов А. М., Сингур И. С., Чунарев Д. Н., Молодых Н. А., Щербаков А. С.
-Репозиторий: https://gitlab.com/pnipu4/kbju-ai-agent
-Доски проекта: https://gitlab.com/pnipu4/kbju-ai-agent/-/boards
+Текущий репозиторий: https://github.com/dudll300/kbju-ai-agent
+Задачи: https://github.com/dudll300/kbju-ai-agent/issues
+Исторический репозиторий и доска первого спринта: https://gitlab.com/pnipu4/kbju-ai-agent/-/boards
 
 Это тот же NutriAI Tracker, а не ИС списков задач, бронирование аудиторий, дипломные имитаторы или другие учебные проекты.
 

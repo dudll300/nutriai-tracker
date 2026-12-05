@@ -3,13 +3,14 @@
 import json
 import math
 import re
-from openai import OpenAI
+from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 
 
 class AIServiceError(Exception):
-    def __init__(self, message: str, status_code: int = 502):
+    def __init__(self, message: str, status_code: int = 502, *, reason="invalid_response"):
         super().__init__(message)
         self.status_code = status_code
+        self.reason = reason
 
 
 def _to_float(value, default: float = 0.0) -> float:
@@ -256,7 +257,16 @@ def _fallback_recommendation(context: dict) -> dict:
 
 def complete(messages, settings):
     if not settings.ai_api_key.get_secret_value() or not settings.ai_model:
-        raise AIServiceError("ИИ не настроен", 503)
+        raise AIServiceError("ИИ не настроен", 503, reason="not_configured")
+    options = {}
+    if settings.ai_model == "deepseek-flash" and settings.ai_base_url.rstrip("/") in (
+        "https://api.deepseek.com",
+        "https://api.deepseek.com/v1",
+    ):
+        options = {
+            "response_format": {"type": "json_object"},
+            "extra_body": {"thinking": {"type": "disabled"}},
+        }
     try:
         with OpenAI(
             api_key=settings.ai_api_key.get_secret_value(),
@@ -269,11 +279,32 @@ def complete(messages, settings):
                 messages=messages,
                 temperature=0.1,
                 max_tokens=settings.ai_max_tokens,
+                **options,
             )
-            raw = response.choices[0].message.content or ""
+            choice = response.choices[0]
+            if choice.finish_reason == "length":
+                raise AIServiceError("Сервис ИИ обрезал результат")
+            raw = choice.message.content or ""
             return _parse_json_response(raw), raw
     except AIServiceError:
         raise
+    except APITimeoutError:
+        raise AIServiceError(
+            "Сервис ИИ не ответил вовремя", 504, reason="timeout"
+        ) from None
+    except APIStatusError as exc:
+        reason = {
+            401: "auth",
+            402: "balance",
+            408: "timeout",
+            429: "rate_limit",
+            504: "timeout",
+        }.get(exc.status_code, "provider")
+        raise AIServiceError(
+            "Сервис ИИ отклонил запрос", exc.status_code, reason=reason
+        ) from None
+    except APIConnectionError:
+        raise AIServiceError("Внешний ИИ недоступен", reason="provider") from None
     except Exception:
         # Provider errors may contain credentials, signed URLs or health data.
         raise AIServiceError(
@@ -308,7 +339,9 @@ def analyze_photos(paths, context, settings):
     if not isinstance(raw_items, list) or not 1 <= len(raw_items) <= 20:
         raise AIServiceError("Некорректный список блюд")
     if data.get("error"):
-        raise AIServiceError("На фотографии не удалось определить еду", 422)
+        raise AIServiceError(
+            "На фотографии не удалось определить еду", 422, reason="no_food"
+        )
     for item in raw_items:
         if not isinstance(item, dict):
             raise AIServiceError("Некорректное блюдо в ответе ИИ")
