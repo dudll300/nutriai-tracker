@@ -46,8 +46,8 @@ docker compose version
 Для новой копии:
 
 ```powershell
-git clone https://github.com/dudll300/kbju-ai-agent.git
-Set-Location kbju-ai-agent
+git clone https://github.com/dudll300/nutriai-tracker.git
+Set-Location nutriai-tracker
 ```
 
 Если репозиторий уже есть, перейдите в его корень и сохраните свои изменения.
@@ -184,9 +184,9 @@ docker compose down
   записи после остановки и запуска.
 - [Контекст проекта](docs/project-context.md), [решения](docs/decisions.md),
   [план S01–S10](docs/sprint-1.md), [правила разработки](AGENTS.md),
-  [задачи GitHub](https://github.com/dudll300/kbju-ai-agent/issues),
+  [задачи GitHub](https://github.com/dudll300/nutriai-tracker/issues),
   [историческая доска GitLab](https://gitlab.com/pnipu4/kbju-ai-agent/-/boards).
-- [GitHub Actions](https://github.com/dudll300/kbju-ai-agent/actions) собирает
+- [GitHub Actions](https://github.com/dudll300/nutriai-tracker/actions) собирает
   клиент и запускает клиентские и серверные тесты на pull request и push в `main`.
   Сборка клиента и отчёт pytest доступны в артефактах прогона.
 
