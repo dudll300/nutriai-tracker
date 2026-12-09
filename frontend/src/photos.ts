@@ -17,7 +17,7 @@ export type PhotoConfig = {
 export type PhotoJob = {
   id: string;
   kind: 'photos';
-  status: 'pending' | 'running' | 'succeeded' | 'failed';
+  status: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled';
   error: string | null;
   meal_type: MealType;
   created_at: string;
@@ -27,13 +27,15 @@ export type PhotoJob = {
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+export const isActivePhotoJob = (job: PhotoJob) =>
+  job.status === 'pending' || job.status === 'running';
 export function parseJob(value: unknown): PhotoJob {
   if (
     !object(value) ||
     typeof value.id !== 'string' ||
     !uuid.test(value.id) ||
     value.kind !== 'photos' ||
-    !['pending', 'running', 'succeeded', 'failed'].includes(String(value.status)) ||
+    !['pending', 'running', 'succeeded', 'failed', 'cancelled'].includes(String(value.status)) ||
     !mealTypes.some((item) => item.value === value.meal_type) ||
     !(value.error === null || typeof value.error === 'string') ||
     typeof value.created_at !== 'string' ||
@@ -120,6 +122,23 @@ export async function getJob(
   const day = parseRecord(data.day);
   if (day.date !== date) throw new ApiError('Получен результат другой даты.', 0);
   return { job, day };
+}
+export async function cancelPhotoJob(
+  base: string,
+  token: string,
+  id: string,
+  signal?: AbortSignal,
+): Promise<PhotoJob> {
+  const job = parseJob(
+    await requestJson(base, `/analysis-jobs/${id}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    }),
+  );
+  if (job.id !== id || isActivePhotoJob(job))
+    throw new ApiError('Не удалось подтвердить отмену анализа.', 0);
+  return job;
 }
 export async function sendPhotos(
   base: string,

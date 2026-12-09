@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 from celery import shared_task
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
@@ -15,6 +16,19 @@ from app.nutrition import (
     build_recommendation_context,
 )
 from app import ai
+
+
+logger = logging.getLogger(__name__)
+PHOTO_ERRORS = {
+    "not_configured": "Анализ фото сейчас отключён в настройках приложения.",
+    "auth": "Сервис ИИ не принял ключ API. Проверьте ключ в настройках сервера.",
+    "balance": "На аккаунте сервиса ИИ недостаточно средств для анализа.",
+    "timeout": "Сервис ИИ не ответил вовремя. Выберите фото и отправьте его повторно.",
+    "rate_limit": "Сервис ИИ ограничил частоту запросов. Повторите отправку чуть позже.",
+    "provider": "Сервис ИИ недоступен или отклонил запрос. Повторите отправку позже.",
+    "invalid_response": "Сервис ИИ вернул неполный или некорректный результат. Отправьте фото повторно.",
+    "no_food": "Сервис ИИ не распознал еду. Попробуйте другое фото блюда.",
+}
 
 
 def process_job(job_id, settings=None):
@@ -43,8 +57,8 @@ def process_job(job_id, settings=None):
 
 def _process_locked(job_id, settings, engine):
     with Session(engine, expire_on_commit=False) as db:
-        job = db.get(AnalysisJob, job_id)
-        if job is None or job.status in ("succeeded", "failed"):
+        job = db.get(AnalysisJob, job_id, with_for_update=True)
+        if job is None or job.status not in ("pending", "running"):
             return
         job.status = "running"
         db.commit()
@@ -85,9 +99,10 @@ def _process_locked(job_id, settings, engine):
                 .first()
             )
             db.expire_all()
-            job = db.get(AnalysisJob, job_id)
-            if record is None or job is None:
-                db.rollback()
+            if record is None:
+                return
+            job = db.get(AnalysisJob, job_id, with_for_update=True)
+            if job is None or job.status != "running":
                 return
             if kind == "photos":
                 for item in items:
@@ -124,14 +139,30 @@ def _process_locked(job_id, settings, engine):
             job.error = None
             job.finished_at = now_utc()
             db.commit()
-        except Exception:
+        except Exception as failure:
             db.rollback()
-            job = db.get(AnalysisJob, job_id)
-            if job is not None:
+            job = db.get(
+                AnalysisJob, job_id, populate_existing=True, with_for_update=True
+            )
+            if job is not None and job.status == "running":
                 job.status = "failed"
                 job.error = (
                     "Анализ не выполнен. Повторите запрос или внесите блюдо вручную."
                 )
+                if job.kind == "photos":
+                    reason = (
+                        failure.reason if isinstance(failure, ai.AIServiceError) else "internal"
+                    )
+                    status = (
+                        failure.status_code if isinstance(failure, ai.AIServiceError) else None
+                    )
+                    logger.warning(
+                        "Photo analysis failed: job=%s reason=%s status=%s", job_id, reason, status
+                    )
+                    job.error = PHOTO_ERRORS.get(
+                        reason,
+                        "Не удалось завершить анализ. Выберите фото и отправьте его повторно.",
+                    )
                 job.finished_at = now_utc()
                 db.commit()
 

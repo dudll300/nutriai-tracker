@@ -4,7 +4,7 @@ import { getPhotoConfig, newPhotoRequestId } from './photos';
 import { getAdvice, requestAdvice } from './recommendations';
 import type { AdviceState } from './recommendations';
 import type { DailyRecord } from './diary';
-export default function Recommendations({
+export default function DailyRecommendations({
   base,
   token,
   date,

@@ -1,5 +1,9 @@
 # Инструкции для разработки NutriAI Tracker
 
+Текущая работа ведётся в `dudll300/nutriai-tracker` на GitHub. Ссылки на GitLab
+в отчётах о первом спринте относятся к историческому источнику. Для новых
+изменений используйте GitHub Issues, Pull Request и Actions.
+
 ## Перед началом задачи
 
 1. Прочитай docs/project-context.md и docs/decisions.md.

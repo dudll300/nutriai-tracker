@@ -238,6 +238,8 @@ textarea:disabled { background: #f0f3ec; }
 .photo-previews li > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; margin: 7px 0; }
 .photo-previews .text-button { font-size: 11px; }
 .analysis-history { margin-top: 22px; }
+.analysis-archive { margin-top: 12px; }
+.analysis-archive > summary { cursor: pointer; color: #315a40; font-size: 13px; }
 .analysis-card { padding: 17px; border: 1px solid #dce5d4; border-radius: 12px; margin-top: 12px; }
 .analysis-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .analysis-heading strong { font-size: 13px; }
@@ -246,7 +248,7 @@ textarea:disabled { background: #f0f3ec; }
 .analysis-card.failed { border-color: #e7caba; background: #fff9f4; }
 .analysis-card.succeeded .analysis-heading strong { color: #315a40; }
 .analysis-card > .muted, .analysis-card > .field-error { font-size: 12px; }
-.analysis-card > .text-button { font-size: 12px; }
+.analysis-card > .form-actions .text-button { font-size: 12px; }
 .meal-list li.meal-result { display: block; }
 .meal-result > div { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; }
 .meal-result strong { font-size: 14px; overflow-wrap: anywhere; }
